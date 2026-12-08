@@ -10,6 +10,29 @@ spec:
     kubernetes:
       envoyDeployment:
         replicas: {{ .Values.gateway.replicas }}
+        pod:
+          affinity:
+            # Hard anti-affinity: no two Envoy replicas of the same Gateway
+            # on one node, so losing a node never takes out more than one.
+            # A replica that has no free node stays Pending. matchLabelKeys
+            # copies the values from the pod being scheduled, which scopes
+            # the rule to its own Gateway and, through pod-template-hash,
+            # to its own ReplicaSet. Without the hash a rolling update
+            # (maxUnavailable rounds down to 0 at two replicas) needs a
+            # spare node for the surge pod and hangs when the cluster has
+            # only as many schedulable nodes as replicas.
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: envoy
+                      app.kubernetes.io/component: proxy
+                      app.kubernetes.io/managed-by: envoy-gateway
+                  matchLabelKeys:
+                    - gateway.envoyproxy.io/owning-gateway-namespace
+                    - gateway.envoyproxy.io/owning-gateway-name
+                    - pod-template-hash
       envoyPDB:
         minAvailable: {{ .Values.gateway.minAvailable }}
       {{- if or .Values.gateway.loadBalancerIP .Values.gateway.serviceAnnotations }}

@@ -168,7 +168,7 @@ usually DNS.
 | `gateway.serviceAnnotations` | `keep-floatingip: "true"` | Annotations on the Envoy LoadBalancer Service; maps merge with per-cluster values |
 | `gateway.allowedListeners.from` | `All` | Namespaces allowed to attach `ListenerSet`s: `None`, `Same`, `All`, `Selector` |
 | `gateway.allowedListeners.selector` | `{}` | Namespace label selector when `from` is `Selector` |
-| `gateway.replicas`, `gateway.minAvailable` | 2, 1 | Envoy deployment size and disruption budget |
+| `gateway.replicas`, `gateway.minAvailable` | 2, 1 | Envoy deployment size and disruption budget. Replicas never share a node, so a cluster needs at least as many schedulable workers as replicas |
 | `letsencrypt.email` | empty | Account email for both issuers (required) |
 | `letsencrypt.staging` | `true` | Also render the `letsencrypt-staging` issuer |
 | `monitoring.enabled` | `false` | Render the monitors and alert rules |
@@ -176,6 +176,17 @@ usually DNS.
 
 `gateway.listeners` was removed in 1.0.0. Hostnames now live in customer
 `ListenerSet`s; see "Migrating from chart-managed listeners" below.
+
+### Envoy placement
+
+The Envoy replicas of a Gateway carry a required pod anti-affinity on
+`kubernetes.io/hostname`, so two of them never run on the same node. On a
+cluster with fewer schedulable workers than `gateway.replicas` the extra
+replica stays `Pending` and `KubeDeploymentReplicasMismatch` fires; set
+`gateway.replicas` to the worker count in that cluster's values. The rule
+only compares pods of the same ReplicaSet (`matchLabelKeys:
+pod-template-hash`), so a rolling update needs no spare node; an old and a
+new replica can share a node until the rollout finishes.
 
 ### Floating IP
 
